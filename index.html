@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF → Word Converter</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --ink: #0f0e0c;
+      --paper: #f7f4ee;
+      --cream: #ede9df;
+      --accent: #c84b2f;
+      --accent2: #2f6dc8;
+      --muted: #8a8070;
+      --border: rgba(15,14,12,0.12);
+      --success: #2d6a2d;
+      --success-bg: #edf5ed;
+      --error-bg: #fdf0ee;
+    }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--paper);
+      color: var(--ink);
+      min-height: 100vh;
+      padding: 3rem 1.5rem;
+    }
+
+    .container {
+      max-width: 680px;
+      margin: 0 auto;
+    }
+
+    /* Header */
+    .header {
+      margin-bottom: 3rem;
+      position: relative;
+    }
+
+    .header::before {
+      content: '';
+      display: block;
+      width: 48px;
+      height: 4px;
+      background: var(--accent);
+      margin-bottom: 1.2rem;
+      border-radius: 2px;
+    }
+
+    .header h1 {
+      font-family: 'DM Serif Display', serif;
+      font-size: clamp(2rem, 5vw, 3rem);
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+    }
+
+    .header h1 span {
+      color: var(--accent);
+    }
+
+    .header p {
+      margin-top: 0.75rem;
+      color: var(--muted);
+      font-size: 15px;
+      font-weight: 300;
+      line-height: 1.6;
+    }
+
+    /* Drop Zone */
+    .drop-zone {
+      border: 1.5px dashed var(--border);
+      border-radius: 16px;
+      background: var(--cream);
+      padding: 3rem 2rem;
+      text-align: center;
+      cursor: pointer;
+      position: relative;
+      transition: all 0.25s ease;
+      margin-bottom: 2rem;
+    }
+
+    .drop-zone:hover {
+      border-color: var(--accent);
+      background: #faf7f2;
+      transform: translateY(-1px);
+      box-shadow: 0 8px 32px rgba(200, 75, 47, 0.08);
+    }
+
+    .drop-zone.dragover {
+      border-color: var(--accent);
+      background: #fdf5f3;
+      transform: translateY(-2px);
+      box-shadow: 0 12px 40px rgba(200, 75, 47, 0.12);
+    }
+
+    #file-input {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+
+    .drop-icon {
+      width: 56px;
+      height: 56px;
+      background: white;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0 auto 1.25rem;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      font-size: 24px;
+    }
+
+    .drop-zone h3 {
+      font-size: 15px;
+      font-weight: 600;
+      margin-bottom: 0.4rem;
+    }
+
+    .drop-zone p {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .drop-zone .badge {
+      display: inline-block;
+      margin-top: 1rem;
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 4px 12px;
+      font-size: 11px;
+      font-family: 'DM Mono', monospace;
+      color: var(--muted);
+      letter-spacing: 0.03em;
+    }
+
+    /* File List */
+    .file-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 1.5rem;
+    }
+
+    .file-card {
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      animation: fadeUp 0.2s ease forwards;
+      transition: box-shadow 0.2s;
+    }
+
+    .file-card:hover { box-shadow: 0 2px 12px rgba(0,0,0,0.06); }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: none; }
+    }
+
+    .file-thumb {
+      width: 38px;
+      height: 44px;
+      background: var(--error-bg);
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-size: 10px;
+      font-family: 'DM Mono', monospace;
+      font-weight: 500;
+      color: var(--accent);
+      border: 1px solid rgba(200,75,47,0.15);
+      letter-spacing: 0.05em;
+    }
+
+    .file-info { flex: 1; min-width: 0; }
+
+    .file-name {
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .file-meta {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 3px;
+      font-family: 'DM Mono', monospace;
+    }
+
+    .file-progress {
+      height: 2px;
+      background: var(--cream);
+      border-radius: 1px;
+      margin-top: 8px;
+      overflow: hidden;
+      display: none;
+    }
+
+    .file-progress-fill {
+      height: 100%;
+      background: var(--accent2);
+      border-radius: 1px;
+      transition: width 0.4s ease;
+    }
+
+    .file-badge {
+      font-size: 11px;
+      font-family: 'DM Mono', monospace;
+      padding: 4px 10px;
+      border-radius: 20px;
+      flex-shrink: 0;
+      font-weight: 500;
+    }
+
+    .badge-pending { background: var(--cream); color: var(--muted); }
+    .badge-processing { background: #eef2fd; color: var(--accent2); }
+    .badge-done { background: var(--success-bg); color: var(--success); }
+    .badge-error { background: var(--error-bg); color: var(--accent); }
+
+    .file-action {
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: var(--muted);
+      padding: 6px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      font-size: 14px;
+      transition: all 0.15s;
+      flex-shrink: 0;
+      text-decoration: none;
+    }
+    .file-action:hover { background: var(--cream); color: var(--ink); }
+    .file-action.download { color: var(--accent2); }
+    .file-action.download:hover { background: #eef2fd; }
+
+    /* Actions Bar */
+    .actions {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 1.5rem;
+    }
+
+    .btn-primary {
+      flex: 1;
+      padding: 13px 20px;
+      background: var(--ink);
+      color: var(--paper);
+      border: none;
+      border-radius: 10px;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: all 0.2s;
+      letter-spacing: 0.01em;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #2a2820;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.3;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .btn-secondary {
+      padding: 13px 18px;
+      background: none;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-family: 'DM Sans', sans-serif;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn-secondary:hover { background: var(--cream); color: var(--ink); }
+
+    /* Stats */
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      display: none;
+    }
+
+    .stat-card {
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      text-align: center;
+    }
+
+    .stat-num {
+      font-family: 'DM Serif Display', serif;
+      font-size: 24px;
+      line-height: 1;
+      margin-bottom: 4px;
+    }
+
+    .stat-num.blue { color: var(--accent2); }
+    .stat-num.green { color: var(--success); }
+    .stat-num.red { color: var(--accent); }
+
+    .stat-label {
+      font-size: 10px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-weight: 500;
+    }
+
+    /* Empty */
+    .empty {
+      text-align: center;
+      padding: 2rem;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    /* Footer note */
+    .note {
+      margin-top: 2rem;
+      padding: 14px 16px;
+      background: var(--cream);
+      border-radius: 10px;
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.6;
+      border-left: 3px solid var(--border);
+    }
+
+    .note strong { color: var(--ink); }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <div class="header">
+    <h1>PDF to <span>Word</span><br>Converter</h1>
+    <p>Bulk upload pannunga — ellam automatically<br>extract aagi download ready aagum.</p>
+  </div>
+
+  <div class="drop-zone" id="dropZone">
+    <input type="file" id="fileInput" multiple accept=".pdf" />
+    <div class="drop-icon">📄</div>
+    <h3>PDFs drag & drop pannunga</h3>
+    <p>or click pannி files select pannunga</p>
+    <span class="badge">PDF only · multiple files ok</span>
+  </div>
+
+  <div class="file-list" id="fileList">
+    <div class="empty" id="emptyMsg">Innum files add pannala ✦</div>
+  </div>
+
+  <div class="actions">
+    <button class="btn-primary" id="convertBtn" disabled onclick="convertAll()">
+      ⚡ Convert All to Word
+    </button>
+    <button class="btn-secondary" onclick="clearAll()">Clear</button>
+  </div>
+
+  <div class="stats" id="stats">
+    <div class="stat-card">
+      <div class="stat-num" id="statTotal">0</div>
+      <div class="stat-label">Total</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num blue" id="statProcessing">0</div>
+      <div class="stat-label">Processing</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num green" id="statDone">0</div>
+      <div class="stat-label">Done</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num red" id="statFailed">0</div>
+      <div class="stat-label">Failed</div>
+    </div>
+  </div>
+
+  <div class="note">
+    <strong>Epdi work aagum:</strong> PDF-la irukka text extract aagi clean Word (.doc) file-a download pannam. Scanned / image PDFs work aagadhu — digital text PDFs மட்டும்.
+  </div>
+
+</div>
+
+<!-- pdf.js -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+  let files = [];
+  let isConverting = false;
+
+  const dropZone   = document.getElementById('dropZone');
+  const fileInput  = document.getElementById('fileInput');
+  const fileList   = document.getElementById('fileList');
+  const convertBtn = document.getElementById('convertBtn');
+  const stats      = document.getElementById('stats');
+
+  // Drag events
+  dropZone.addEventListener('dragover',  e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    addFiles(Array.from(e.dataTransfer.files).filter(f => f.type === 'application/pdf'));
+  });
+  fileInput.addEventListener('change', e => {
+    addFiles(Array.from(e.target.files));
+    fileInput.value = '';
+  });
+
+  function addFiles(newFiles) {
+    newFiles.forEach(f => {
+      const dupe = files.find(x => x.file.name === f.name && x.file.size === f.size);
+      if (!dupe) {
+        files.push({ file: f, status: 'pending', progress: 0, id: Date.now() + Math.random(), blob: null });
+      }
+    });
+    render();
+  }
+
+  function render() {
+    const emptyMsg = document.getElementById('emptyMsg');
+    if (emptyMsg) emptyMsg.style.display = files.length ? 'none' : 'block';
+    convertBtn.disabled = files.length === 0 || isConverting;
+    stats.style.display = files.length ? 'grid' : 'none';
+
+    // Remove cards not in files
+    Array.from(fileList.querySelectorAll('.file-card')).forEach(card => {
+      if (!files.find(f => String(f.id) === card.dataset.id)) card.remove();
+    });
+
+    // Add or update
+    files.forEach(f => {
+      const existing = fileList.querySelector(`[data-id="${f.id}"]`);
+      if (existing) updateCard(existing, f);
+      else fileList.insertBefore(createCard(f), document.getElementById('emptyMsg'));
+    });
+
+    updateStats();
+  }
+
+  function fmt(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1024*1024) return (bytes/1024).toFixed(1) + ' KB';
+    return (bytes/(1024*1024)).toFixed(1) + ' MB';
+  }
+
+  function createCard(f) {
+    const card = document.createElement('div');
+    card.className = 'file-card';
+    card.dataset.id = f.id;
+    card.innerHTML = `
+      <div class="file-thumb">PDF</div>
+      <div class="file-info">
+        <div class="file-name">${f.file.name}</div>
+        <div class="file-meta">${fmt(f.file.size)}</div>
+        <div class="file-progress" id="prog-${f.id}">
+          <div class="file-progress-fill" id="fill-${f.id}" style="width:0%"></div>
+        </div>
+      </div>
+      <span class="file-badge badge-pending" id="badge-${f.id}">pending</span>
+      <button class="file-action" id="action-${f.id}" onclick="removeFile('${f.id}')" title="Remove">✕</button>
+    `;
+    return card;
+  }
+
+  function updateCard(card, f) {
+    const badge  = document.getElementById(`badge-${f.id}`);
+    const action = document.getElementById(`action-${f.id}`);
+    const prog   = document.getElementById(`prog-${f.id}`);
+    const fill   = document.getElementById(`fill-${f.id}`);
+    if (!badge) return;
+
+    if (f.status === 'processing') {
+      badge.className = 'file-badge badge-processing';
+      badge.textContent = 'converting…';
+      if (prog) prog.style.display = 'block';
+      if (fill) fill.style.width = f.progress + '%';
+    } else if (f.status === 'done') {
+      badge.className = 'file-badge badge-done';
+      badge.textContent = '✓ done';
+      if (prog) prog.style.display = 'none';
+      if (action) {
+        action.className = 'file-action download';
+        action.title = 'Download';
+        action.textContent = '⬇';
+        action.onclick = () => downloadFile(f);
+      }
+    } else if (f.status === 'error') {
+      badge.className = 'file-badge badge-error';
+      badge.textContent = '✗ failed';
+      if (prog) prog.style.display = 'none';
+    }
+  }
+
+  function updateStats() {
+    document.getElementById('statTotal').textContent      = files.length;
+    document.getElementById('statProcessing').textContent = files.filter(f => f.status === 'processing').length;
+    document.getElementById('statDone').textContent       = files.filter(f => f.status === 'done').length;
+    document.getElementById('statFailed').textContent     = files.filter(f => f.status === 'error').length;
+  }
+
+  function removeFile(id) {
+    files = files.filter(f => String(f.id) !== String(id));
+    const card = fileList.querySelector(`[data-id="${id}"]`);
+    if (card) card.remove();
+    if (!files.length) {
+      let em = document.getElementById('emptyMsg');
+      if (!em) {
+        em = document.createElement('div');
+        em.className = 'empty';
+        em.id = 'emptyMsg';
+        em.textContent = 'Innum files add pannala ✦';
+        fileList.appendChild(em);
+      }
+      em.style.display = 'block';
+    }
+    render();
+  }
+
+  function clearAll() {
+    files = [];
+    fileList.innerHTML = '<div class="empty" id="emptyMsg">Innum files add pannala ✦</div>';
+    render();
+  }
+
+  async function convertAll() {
+    isConverting = true;
+    convertBtn.disabled = true;
+    for (const f of files.filter(f => f.status === 'pending')) {
+      await convertOne(f);
+    }
+    isConverting = false;
+    convertBtn.disabled = false;
+    render();
+  }
+
+  async function convertOne(fileObj) {
+    fileObj.status = 'processing';
+    fileObj.progress = 5;
+    render();
+
+    try {
+      const arrayBuffer = await fileObj.file.arrayBuffer();
+      fileObj.progress = 20; render();
+
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      fileObj.progress = 40; render();
+
+      let pages = [];
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page    = await pdf.getPage(i);
+        const content = await page.getTextContent();
+        const text    = content.items.map(item => item.str).join(' ');
+        pages.push(`<h2 style="color:#666;font-size:11pt;margin-top:24pt">— Page ${i} —</h2><p>${text}</p>`);
+        fileObj.progress = 40 + Math.round((i / pdf.numPages) * 50);
+        render();
+      }
+
+      const docHtml = `<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<title>${fileObj.file.name}</title>
+<style>
+  body { font-family: Calibri, 'Times New Roman', serif; font-size: 12pt; line-height: 1.8; margin: 2.5cm; color: #1a1a1a; }
+  h1 { font-size: 18pt; margin-bottom: 6pt; }
+  h2 { font-size: 10pt; color: #888; margin-top: 20pt; }
+  p  { margin: 0 0 10pt; text-align: justify; }
+</style>
+</head><body>
+<h1>${fileObj.file.name.replace('.pdf','')}</h1>
+<hr style="margin-bottom:18pt">
+${pages.join('\n')}
+</body></html>`;
+
+      fileObj.blob = new Blob([docHtml], { type: 'application/msword' });
+      fileObj.status = 'done';
+      fileObj.progress = 100;
+
+    } catch (err) {
+      console.error(err);
+      fileObj.status = 'error';
+    }
+
+    render();
+  }
+
+  function downloadFile(fileObj) {
+    if (!fileObj.blob) return;
+    const url = URL.createObjectURL(fileObj.blob);
+    const a   = document.createElement('a');
+    a.href     = url;
+    a.download = fileObj.file.name.replace(/\.pdf$/i, '') + '.doc';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+</script>
+</body>
+</html>
